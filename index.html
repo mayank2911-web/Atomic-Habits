@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atomic Habits - Daily Tracker</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #f1f5f9 0%, #e0f2fe 50%, #ccfbf1 100%);
+            min-height: 100vh;
+            padding-bottom: 32px;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        function AtomicHabits() {
+            const [entries, setEntries] = useState([]);
+            const [expandedDate, setExpandedDate] = useState(null);
+            const [draftSaved, setDraftSaved] = useState(false);
+            const [showAddPastEntry, setShowAddPastEntry] = useState(false);
+            const [selectedPastDate, setSelectedPastDate] = useState(null);
+            const [editingDate, setEditingDate] = useState(null);
+
+            const questions = [
+                { id: 'breakfast', label: 'Did I have a healthy breakfast?', options: ['Healthy', 'Not-so healthy', 'Junk'], section: 'Food' },
+                { id: 'lunch', label: 'Did I have a healthy lunch?', options: ['Healthy', 'Not-so healthy', 'Junk'], section: 'Food' },
+                { id: 'dinner', label: 'Did I have a healthy dinner?', options: ['Healthy', 'Not-so healthy', 'Junk'], section: 'Food' },
+                { id: 'protein', label: 'Did I have enough protein today?', options: ['Yes', 'No'], section: 'Food' },
+                { id: 'alcohol', label: 'Did I drink alcohol today?', options: ['Yes', 'No'], section: 'Food' },
+                { id: 'movements', label: 'Did I clock in some movements?', options: ['Did 10k+ steps', '6k-8k', 'Was a couch potato'], section: 'Workout' },
+                { id: 'meditation', label: 'Did I get in 10 mins of meditation today?', options: ['Yes', 'No'], section: 'Mental Wellbeing' },
+                { id: 'mood', label: 'How was the overall mood today?', options: ['Happy', 'Balanced', 'Stressed'], section: 'Mental Wellbeing' },
+                { id: 'reading', label: 'Did I read something new & interesting?', type: 'text', maxLength: 150, section: 'Upskilling' },
+                { id: 'writing', label: 'Did I manage to get some writing today?', options: ['Yes', 'No'], section: 'Upskilling' },
+                { id: 'blueSkyTime', label: 'Did I spend 15 mins to blue sky today?', options: ['Yes', 'No'], section: 'Blue Sky' },
+                { id: 'blueSkyIdea', label: 'What did I blue sky about today?', type: 'text', maxLength: 150, section: 'Blue Sky' },
+                { id: 'learnProfessional', label: 'What did I learn today? (Professionally)', type: 'text', maxLength: 150, section: 'Learning' },
+                { id: 'learnPersonal', label: 'What did I learn today? (Personally)', type: 'text', maxLength: 150, section: 'Learning' },
+                { id: 'familyMemory', label: 'What do I remember about family today?', type: 'text', maxLength: 150, section: 'Family' },
+            ];
+
+            useEffect(() => {
+                if (entries && entries.length > 0) {
+                    try {
+                        localStorage.setItem('atomicHabits', JSON.stringify(entries));
+                        localStorage.setItem('atomicHabits_backup', JSON.stringify(entries));
+                    } catch (e) {
+                        console.error('Save failed:', e);
+                    }
+                }
+            }, [entries]);
+
+            useEffect(() => {
+                try {
+                    let saved = localStorage.getItem('atomicHabits');
+                    if (saved && saved.length > 0) {
+                        setEntries(JSON.parse(saved));
+                        return;
+                    }
+                    const backup = localStorage.getItem('atomicHabits_backup');
+                    if (backup && backup.length > 0) {
+                        setEntries(JSON.parse(backup));
+                        localStorage.setItem('atomicHabits', backup);
+                    }
+                } catch (e) {
+                    console.error('Load error:', e);
+                }
+            }, []);
+
+            const getTodayDate = () => new Date().toISOString().split('T')[0];
+            
+            const getFormattedDate = () => {
+                const today = new Date();
+                return today.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            };
+
+            const getDaysRemaining = () => {
+                let startDate = localStorage.getItem('trackerStartDate');
+                if (!startDate) {
+                    const today = new Date();
+                    today.setHours(0, 0, 0, 0);
+                    startDate = today.toISOString();
+                    localStorage.setItem('trackerStartDate', startDate);
+                }
+                const trackerStart = new Date(startDate);
+                const endDate = new Date(trackerStart);
+                endDate.setDate(endDate.getDate() + 29);
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                const daysLeft = Math.ceil((endDate - today) / (1000 * 60 * 60 * 24));
+                return daysLeft > 0 ? daysLeft : 0;
+            };
+
+            const calculateScore = (entry) => {
+                const responses = entry.responses || {};
+                let score = 0;
+                ['breakfast', 'lunch', 'dinner'].forEach(meal => {
+                    if (responses[meal] === 'Healthy') score += 5;
+                    else if (responses[meal] === 'Not-so healthy') score += 3;
+                });
+                if (responses.protein === 'Yes') score += 5;
+                if (responses.alcohol === 'No') score += 5;
+                if (responses.movements === 'Did 10k+ steps') score += 25;
+                else if (responses.movements === '6k-8k') score += 10;
+                if (responses.meditation === 'Yes') score += 10;
+                if (responses.mood === 'Happy') score += 10;
+                else if (responses.mood === 'Balanced') score += 7;
+                else if (responses.mood === 'Stressed') score += 4;
+                if (responses.reading && responses.reading.trim().length > 0) score += 5;
+                if (responses.writing === 'Yes') score += 5;
+                if (responses.blueSkyTime === 'Yes') score += 5;
+                if (responses.blueSkyIdea && responses.blueSkyIdea.trim().length > 0) score += 5;
+                if (responses.learnProfessional && responses.learnProfessional.trim().length > 0) score += 5;
+                if (responses.learnPersonal && responses.learnPersonal.trim().length > 0) score += 5;
+                if (responses.familyMemory && responses.familyMemory.trim().length > 0) score += 10;
+                return score;
+            };
+
+            const getEditingEntry = () => {
+                const dateToUse = editingDate || getTodayDate();
+                return entries.find(e => e.date === dateToUse);
+            };
+
+            const handleResponse = (questionId, option) => {
+                const dateToEdit = editingDate || getTodayDate();
+                let existingEntry = entries.find(e => e.date === dateToEdit);
+                if (!existingEntry) {
+                    setEntries([...entries, { date: dateToEdit, responses: { [questionId]: option } }]);
+                } else {
+                    setEntries(entries.map(entry => {
+                        if (entry.date === dateToEdit) {
+                            return { ...entry, responses: { ...entry.responses, [questionId]: option } };
+                        }
+                        return entry;
+                    }));
+                }
+            };
+
+            const getOptionColor = (questionId, option) => {
+                if (questionId === 'breakfast' || questionId === 'lunch' || questionId === 'dinner') {
+                    if (option === 'Healthy') return '#d1fae5 #6ee7b7 #047857';
+                    if (option === 'Not-so healthy') return '#fef3c7 #fcd34d #b45309';
+                    if (option === 'Junk') return '#fee2e2 #fca5a5 #dc2626';
+                }
+                if (questionId === 'movements') {
+                    if (option === 'Did 10k+ steps') return '#d1fae5 #6ee7b7 #047857';
+                    if (option === '6k-8k') return '#fef3c7 #fcd34d #b45309';
+                    if (option === 'Was a couch potato') return '#fee2e2 #fca5a5 #dc2626';
+                }
+                if (questionId === 'mood') {
+                    if (option === 'Happy') return '#d1fae5 #6ee7b7 #047857';
+                    if (option === 'Balanced') return '#fef3c7 #fcd34d #b45309';
+                    if (option === 'Stressed') return '#fee2e2 #fca5a5 #dc2626';
+                }
+                if (option === 'Yes') return '#d1fae5 #6ee7b7 #047857';
+                if (option === 'No') return '#fee2e2 #fca5a5 #dc2626';
+            };
+
+            const formatDate = (dateStr) => {
+                const date = new Date(dateStr + 'T00:00:00');
+                const today = new Date();
+                const yesterday = new Date(today);
+                yesterday.setDate(yesterday.getDate() - 1);
+                if (dateStr === today.toISOString().split('T')[0]) return 'Today';
+                if (dateStr === yesterday.toISOString().split('T')[0]) return 'Yesterday';
+                return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+            };
+
+            const sortedEntries = [...entries].sort((a, b) => new Date(b.date) - new Date(a.date));
+            const todayEntry = getEditingEntry();
+            const completedToday = todayEntry ? Object.keys(todayEntry.responses).length : 0;
+
+            return (
+                <div style={{ maxWidth: '768px', margin: '0 auto', padding: '0 16px', paddingTop: '24px' }}>
+                    {/* Header */}
+                    <div style={{ marginBottom: '32px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <div>
+                            <h1 style={{ fontSize: '36px', fontWeight: 'bold', color: '#0f172a', marginBottom: '8px', fontFamily: "'Playfair Display', serif" }}>Daily Tracker</h1>
+                            <p style={{ color: '#64748b', fontSize: '14px' }}>Your complete daily reflection & growth journey</p>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                            <p style={{ color: '#64748b', fontSize: '14px', marginBottom: '12px' }}>{getFormattedDate()}</p>
+                            <div style={{ background: 'linear-gradient(135deg, #06b6d4 0%, #14b8a6 100%)', color: 'white', padding: '12px 16px', borderRadius: '8px', fontWeight: 'bold', minWidth: '120px' }}>
+                                <div style={{ fontSize: '24px', fontWeight: 'bold' }}>{getDaysRemaining()}</div>
+                                <div style={{ fontSize: '12px', opacity: 0.8 }}>Days Left</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Progress Card */}
+                    <div style={{ background: 'rgba(255, 255, 255, 0.8)', border: '1px solid rgba(255, 255, 255, 0.6)', borderRadius: '16px', padding: '24px', marginBottom: '32px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                            <h3 style={{ fontSize: '14px', fontWeight: '600', color: '#475569' }}>Today's Progress</h3>
+                            <span style={{ fontSize: '24px', fontWeight: 'bold', color: '#06b6d4' }}>{completedToday}/{questions.length}</span>
+                        </div>
+                        <div style={{ height: '6px', background: '#e2e8f0', borderRadius: '3px', overflow: 'hidden', marginTop: '8px' }}>
+                            <div style={{ height: '100%', background: 'linear-gradient(90deg, #0ea5e9 0%, #06b6d4 100%)', borderRadius: '3px', width: `${(completedToday / questions.length) * 100}%` }} />
+                        </div>
+                        <div style={{ background: 'linear-gradient(135deg, #a855f7 0%, #ec4899 100%)', color: 'white', borderRadius: '8px', padding: '16px', textAlign: 'center', marginTop: '16px' }}>
+                            <div style={{ fontSize: '14px', fontWeight: '500', opacity: 0.9 }}>Today's Score</div>
+                            <div style={{ fontSize: '40px', fontWeight: 'bold', marginTop: '8px' }}>{calculateScore(todayEntry || {})}</div>
+                            <div style={{ fontSize: '12px', opacity: 0.75, marginTop: '4px' }}>out of 100 points</div>
+                        </div>
+                    </div>
+
+                    {/* Sections */}
+                    {['Food', 'Workout', 'Mental Wellbeing', 'Upskilling', 'Blue Sky', 'Learning', 'Family'].map(section => (
+                        <div key={section} style={{ background: 'rgba(255, 255, 255, 0.8)', border: '1px solid rgba(255, 255, 255, 0.6)', borderRadius: '16px', padding: '24px', marginBottom: '32px' }}>
+                            <h2 style={{ fontSize: '18px', fontWeight: '600', color: '#0f172a', marginBottom: '24px' }}>
+                                {section === 'Food' && '🍽️ Food'}
+                                {section === 'Workout' && '🏃 Workout'}
+                                {section === 'Mental Wellbeing' && '🧘 Mental Wellbeing'}
+                                {section === 'Upskilling' && '📚 Upskilling'}
+                                {section === 'Blue Sky' && '💡 Blue Sky'}
+                                {section === 'Learning' && '🎓 Learning'}
+                                {section === 'Family' && '👨‍👩‍👧‍👦 Family'}
+                            </h2>
+                            <div>
+                                {questions.filter(q => q.section === section).map(question => (
+                                    <div key={question.id} style={{ marginBottom: '20px' }}>
+                                        <p style={{ fontSize: '14px', fontWeight: '500', color: '#475569', marginBottom: '12px' }}>{question.label}</p>
+                                        {question.options ? (
+                                            <div>
+                                                {question.options.map(option => {
+                                                    const isSelected = getEditingEntry()?.responses?.[question.id] === option;
+                                                    const colors = getOptionColor(question.id, option).split(' ');
+                                                    return (
+                                                        <button
+                                                            key={option}
+                                                            onClick={() => handleResponse(question.id, option)}
+                                                            style={{
+                                                                padding: '8px 16px',
+                                                                borderRadius: '8px',
+                                                                fontSize: '14px',
+                                                                fontWeight: '500',
+                                                                border: `2px solid ${colors[1]}`,
+                                                                background: colors[0],
+                                                                color: colors[2],
+                                                                cursor: 'pointer',
+                                                                marginRight: '8px',
+                                                                marginBottom: '8px',
+                                                                transition: 'all 0.2s ease',
+                                                                boxShadow: isSelected ? `0 0 0 3px rgba(6, 182, 212, 0.2)` : 'none',
+                                                                transform: isSelected ? 'translateY(-2px)' : 'translateY(0)'
+                                                            }}
+                                                        >
+                                                            {option}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <textarea
+                                                    value={getEditingEntry()?.responses?.[question.id] || ''}
+                                                    onChange={(e) => {
+                                                        const text = e.target.value.slice(0, 150);
+                                                        handleResponse(question.id, text);
+                                                    }}
+                                                    maxLength="150"
+                                                    rows="3"
+                                                    placeholder="Enter your response (150 words max)..."
+                                                    style={{
+                                                        width: '100%',
+                                                        padding: '12px 16px',
+                                                        border: '2px solid #cbd5e1',
+                                                        borderRadius: '8px',
+                                                        fontSize: '14px',
+                                                        fontFamily: "'Inter', sans-serif",
+                                                        resize: 'none',
+                                                        marginBottom: '8px',
+                                                        boxSizing: 'border-box'
+                                                    }}
+                                                />
+                                                <p style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>{getEditingEntry()?.responses?.[question.id]?.length || 0}/150 words</p>
+                                            </>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    ))}
+
+                    {/* History */}
+                    <div style={{ background: 'rgba(255, 255, 255, 0.8)', border: '1px solid rgba(255, 255, 255, 0.6)', borderRadius: '16px', padding: '24px', marginBottom: '32px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+                            <h2 style={{ fontSize: '18px', fontWeight: '600', color: '#0f172a' }}>History</h2>
+                            <button
+                                onClick={() => setShowAddPastEntry(!showAddPastEntry)}
+                                style={{ fontSize: '14px', padding: '6px 12px', background: '#fef3c7', border: '2px solid #fcd34d', color: '#b45309', borderRadius: '8px', fontWeight: '600', cursor: 'pointer' }}
+                            >
+                                + Add Past Entry
+                            </button>
+                        </div>
+
+                        {showAddPastEntry && (
+                            <div style={{ background: '#dbeafe', border: '2px solid #3b82f6', borderRadius: '8px', padding: '16px', marginBottom: '16px', display: 'flex', gap: '8px' }}>
+                                <input
+                                    type="date"
+                                    value={selectedPastDate || ''}
+                                    onChange={(e) => setSelectedPastDate(e.target.value)}
+                                    style={{ flex: 1, padding: '8px 12px', border: '2px solid #cbd5e1', borderRadius: '8px' }}
+                                />
+                                <button
+                                    onClick={() => {
+                                        if (selectedPastDate) {
+                                            if (!entries.find(e => e.date === selectedPastDate)) {
+                                                setEntries([...entries, { date: selectedPastDate, responses: {} }]);
+                                                setExpandedDate(selectedPastDate);
+                                                setEditingDate(selectedPastDate);
+                                            } else {
+                                                alert('Entry already exists for this date');
+                                            }
+                                            setShowAddPastEntry(false);
+                                            setSelectedPastDate(null);
+                                        }
+                                    }}
+                                    style={{ padding: '8px 24px', background: '#3b82f6', color: 'white', border: 'none', borderRadius: '8px', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                                >
+                                    Add
+                                </button>
+                            </div>
+                        )}
+
+                        {sortedEntries.length === 0 ? (
+                            <p style={{ textAlign: 'center', color: '#64748b', padding: '32px 0' }}>No entries yet. Start logging today!</p>
+                        ) : (
+                            sortedEntries.map(entry => (
+                                <div key={entry.date}>
+                                    <div
+                                        onClick={() => {
+                                            if (expandedDate === entry.date) {
+                                                setExpandedDate(null);
+                                                setEditingDate(null);
+                                            } else {
+                                                setExpandedDate(entry.date);
+                                                setEditingDate(entry.date);
+                                            }
+                                        }}
+                                        style={{
+                                            background: 'white',
+                                            border: '1px solid #e2e8f0',
+                                            borderRadius: '8px',
+                                            padding: '16px',
+                                            marginBottom: '8px',
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            alignItems: 'center',
+                                            transition: 'all 0.2s ease'
+                                        }}
+                                        onMouseEnter={(e) => e.currentTarget.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.1)'}
+                                        onMouseLeave={(e) => e.currentTarget.style.boxShadow = 'none'}
+                                    >
+                                        <div>
+                                            <p style={{ fontWeight: '600', color: '#0f172a' }}>{formatDate(entry.date)}</p>
+                                            <p style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>{Object.keys(entry.responses).length} of {questions.length} logged</p>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                                            <div style={{ background: 'linear-gradient(135deg, #a855f7 0%, #ec4899 100%)', color: 'white', borderRadius: '8px', padding: '8px 16px', textAlign: 'center' }}>
+                                                <div style={{ fontSize: '24px', fontWeight: 'bold' }}>{calculateScore(entry)}</div>
+                                                <div style={{ fontSize: '12px', opacity: 0.75 }}>pts</div>
+                                            </div>
+                                            <span>{expandedDate === entry.date ? '▲' : '▼'}</span>
+                                        </div>
+                                    </div>
+
+                                    {expandedDate === entry.date && (
+                                        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderTop: 'none', padding: '16px', borderBottomLeftRadius: '8px', borderBottomRightRadius: '8px', marginBottom: '8px' }}>
+                                            {questions.map(question => (
+                                                <div key={question.id} style={{ marginBottom: '16px' }}>
+                                                    <p style={{ fontSize: '14px', fontWeight: '500', color: '#475569', marginBottom: '8px' }}>{question.label}</p>
+                                                    {question.options ? (
+                                                        <div>
+                                                            {question.options.map(option => {
+                                                                const isSelected = entry.responses?.[question.id] === option;
+                                                                const colors = getOptionColor(question.id, option).split(' ');
+                                                                return (
+                                                                    <button
+                                                                        key={option}
+                                                                        onClick={() => {
+                                                                            setEntries(entries.map(e => {
+                                                                                if (e.date === entry.date) {
+                                                                                    return { ...e, responses: { ...e.responses, [question.id]: option } };
+                                                                                }
+                                                                                return e;
+                                                                            }));
+                                                                        }}
+                                                                        style={{
+                                                                            padding: '8px 16px',
+                                                                            borderRadius: '8px',
+                                                                            fontSize: '14px',
+                                                                            fontWeight: '500',
+                                                                            border: `2px solid ${colors[1]}`,
+                                                                            background: colors[0],
+                                                                            color: colors[2],
+                                                                            cursor: 'pointer',
+                                                                            marginRight: '8px',
+                                                                            marginBottom: '8px',
+                                                                            boxShadow: isSelected ? `0 0 0 3px rgba(6, 182, 212, 0.2)` : 'none',
+                                                                            transform: isSelected ? 'translateY(-2px)' : 'translateY(0)'
+                                                                        }}
+                                                                    >
+                                                                        {option}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            <textarea
+                                                                value={entry.responses?.[question.id] || ''}
+                                                                onChange={(e) => {
+                                                                    const text = e.target.value.slice(0, 150);
+                                                                    setEntries(entries.map(en => {
+                                                                        if (en.date === entry.date) {
+                                                                            return { ...en, responses: { ...en.responses, [question.id]: text } };
+                                                                        }
+                                                                        return en;
+                                                                    }));
+                                                                }}
+                                                                maxLength="150"
+                                                                rows="3"
+                                                                placeholder="Enter your response..."
+                                                                style={{ width: '100%', padding: '12px 16px', border: '2px solid #cbd5e1', borderRadius: '8px', fontSize: '14px', fontFamily: "'Inter', sans-serif", resize: 'none', marginBottom: '8px', boxSizing: 'border-box' }}
+                                                            />
+                                                            <p style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>{entry.responses?.[question.id]?.length || 0}/150 words</p>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            ))}
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #e2e8f0' }}>
+                                                <button
+                                                    onClick={() => {
+                                                        setExpandedDate(null);
+                                                        alert('✅ Entry saved!');
+                                                    }}
+                                                    style={{ width: '100%', padding: '12px 24px', background: 'linear-gradient(135deg, #10b981 0%, #14b8a6 100%)', color: 'white', border: 'none', borderRadius: '8px', fontWeight: '600', cursor: 'pointer' }}
+                                                >
+                                                    ✓ Save & Close
+                                                </button>
+                                                <button
+                                                    onClick={() => setEntries(entries.filter(e => e.date !== entry.date))}
+                                                    style={{ width: '100%', padding: '8px 16px', color: '#dc2626', background: '#fee2e2', border: '1px solid #fca5a5', borderRadius: '8px', fontSize: '14px', fontWeight: '500', cursor: 'pointer' }}
+                                                >
+                                                    Delete Entry
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<AtomicHabits />);
+    </script>
+</body>
+</html>
